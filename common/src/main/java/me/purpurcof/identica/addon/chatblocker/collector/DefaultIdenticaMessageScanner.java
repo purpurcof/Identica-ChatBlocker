@@ -5,6 +5,7 @@ import me.whereareiam.identica.event.EventListener;
 import me.whereareiam.identica.event.base.IdenticEvent;
 import me.whereareiam.identica.event.lifecycle.IdenticaReloadedEvent;
 import me.whereareiam.identica.model.config.MessageDocument;
+import org.jetbrains.annotations.NotNull;
 
 import java.lang.reflect.Array;
 import java.lang.reflect.Field;
@@ -22,7 +23,7 @@ import java.util.regex.Pattern;
 public class DefaultIdenticaMessageScanner implements IdenticaMessageScanner, EventListener {
 
     private final IdenticaAPI identica;
-    private volatile Set<Pattern> patterns = Collections.emptySet();
+    private volatile Set<MessageTemplate> templates = Collections.emptySet();
 
     private static final Logger LOGGER = Logger.getLogger(DefaultIdenticaMessageScanner.class.getName());
     private static final Pattern MINIMESSAGE_TAG = Pattern.compile("<[^>]+>");
@@ -31,8 +32,11 @@ public class DefaultIdenticaMessageScanner implements IdenticaMessageScanner, Ev
     private static final int MAX_RECURSION_DEPTH = 8;
     private static final int MIN_LITERAL_LENGTH = 8;
     private static final int MAX_PLACEHOLDER_GAP = 64;
-    // far above what a legitimate match needs (a few thousand steps), far below what a pathological one burns
-    private static final long MAX_MATCH_STEPS = 2_000_000L;
+    // far above what a legitimate template needs on a prompt (a few thousand steps), and small enough that
+    // one pathological template cannot exhaust the message budget on its own
+    private static final long MAX_TEMPLATE_STEPS = 250_000L;
+    // the whole message stays bounded, whatever the text is and how many templates it has
+    private static final long MAX_MESSAGE_STEPS = 2_000_000L;
 
     public DefaultIdenticaMessageScanner(IdenticaAPI identica) {
         this.identica = identica;
@@ -54,19 +58,19 @@ public class DefaultIdenticaMessageScanner implements IdenticaMessageScanner, Ev
                 collectStrings(bean, rawStrings);
             }
 
-            Set<Pattern> compiled = new HashSet<>();
+            Set<MessageTemplate> compiled = new HashSet<>();
             for (String s : rawStrings) {
                 if (s == null || s.isBlank()) continue;
                 String cleaned = MINIMESSAGE_TAG.matcher(s).replaceAll("").strip();
                 if (cleaned.length() < MIN_LITERAL_LENGTH) continue;
 
-                Pattern pattern = compileTemplate(cleaned);
-                if (pattern != null) {
-                    compiled.add(pattern);
+                MessageTemplate template = compileTemplate(cleaned);
+                if (template != null) {
+                    compiled.add(template);
                 }
             }
 
-            this.patterns = Collections.unmodifiableSet(compiled);
+            this.templates = Collections.unmodifiableSet(compiled);
             LOGGER.info("Identica message scanner: compiled " + compiled.size() + " patterns from " + rawStrings.size() + " raw strings");
         } catch (Exception e) {
             LOGGER.log(Level.WARNING, "Failed to scan Identica messages", e);
@@ -75,20 +79,33 @@ public class DefaultIdenticaMessageScanner implements IdenticaMessageScanner, Ev
 
     @Override
     public boolean isReady() {
-        return !patterns.isEmpty();
+        return !templates.isEmpty();
     }
 
     @Override
     public boolean matchesAny(String plainText) {
         if (plainText == null || plainText.isEmpty()) return false;
 
-        BoundedCharSequence bounded = new BoundedCharSequence(plainText, MAX_MATCH_STEPS);
-        try {
-            for (Pattern pattern : patterns) {
-                if (pattern.matcher(bounded).find()) return true;
+        long remaining = MAX_MESSAGE_STEPS;
+        for (MessageTemplate template : templates) {
+            // the pattern can only match text that contains its literal, so a missing literal saves the regex
+            // engine a pointless backtracking run
+            if (!template.mightMatch(plainText)) continue;
+
+            BoundedCharSequence bounded = new BoundedCharSequence(plainText, Math.min(MAX_TEMPLATE_STEPS, remaining));
+            try {
+                if (template.pattern().matcher(bounded).find()) return true;
+            } catch (BoundedCharSequence.BudgetExceededException e) {
+                // a pathological template is skipped; the other templates still get their turn
+                LOGGER.log(Level.FINE, "Message template exceeded its step budget; trying the others");
+            } finally {
+                remaining -= Math.min(bounded.steps(), remaining);
             }
-        } catch (BoundedCharSequence.BudgetExceededException e) {
-            LOGGER.log(Level.FINE, "Message matching exceeded its step budget; treating it as not an Identica message");
+
+            if (remaining <= 0) {
+                LOGGER.log(Level.FINE, "Message matching exceeded its step budget; treating it as not an Identica message");
+                return false;
+            }
         }
 
         return false;
@@ -103,7 +120,7 @@ public class DefaultIdenticaMessageScanner implements IdenticaMessageScanner, Ev
         return identica.getConfigCatalog().documents(MessageDocument.class);
     }
 
-    private Pattern compileTemplate(String template) {
+    private MessageTemplate compileTemplate(String template) {
         String[] parts = PLACEHOLDER.split(template, -1);
         int totalLiteralLength = 0;
         for (String part : parts) {
@@ -113,15 +130,38 @@ public class DefaultIdenticaMessageScanner implements IdenticaMessageScanner, Ev
         if (totalLiteralLength < MIN_LITERAL_LENGTH) return null;
 
         StringBuilder regex = new StringBuilder();
+        String anchor = "";
+        boolean literalSeen = false;
+        int pendingGaps = 0;
         for (int i = 0; i < parts.length; i++) {
-            if (i > 0) {
-                regex.append(".{0,").append(MAX_PLACEHOLDER_GAP).append("}?");
+            // every part boundary is a placeholder; adjacent placeholders are merged into one wildcard because
+            // .{0,64}?.{0,64}? is .{0,128}?, and only the merged form keeps the engine from backtracking
+            // exponentially through the gaps
+            if (i > 0) pendingGaps++;
+
+            String part = parts[i];
+            if (part.isEmpty()) continue;
+
+            if (pendingGaps > 0) {
+                regex.append(".{0,").append((long) pendingGaps * MAX_PLACEHOLDER_GAP).append("}?");
             }
 
-            regex.append(Pattern.quote(parts[i]));
+            regex.append(Pattern.quote(part));
+            String literal = part.strip();
+            if (literal.length() > anchor.length()) {
+                anchor = literal;
+            }
+
+            literalSeen = true;
+            pendingGaps = 0;
         }
 
-        return Pattern.compile(regex.toString(), Pattern.DOTALL);
+        if (!literalSeen) return null;
+        if (pendingGaps > 0) {
+            regex.append(".{0,").append((long) pendingGaps * MAX_PLACEHOLDER_GAP).append("}?");
+        }
+
+        return new MessageTemplate(Pattern.compile(regex.toString(), Pattern.DOTALL), anchor);
     }
 
     private void collectStrings(Object obj, Set<String> result) {
@@ -202,6 +242,18 @@ public class DefaultIdenticaMessageScanner implements IdenticaMessageScanner, Ev
             }
         } catch (Throwable t) {
             LOGGER.log(Level.WARNING, "Unexpected error during message collection", t);
+        }
+    }
+
+    /**
+     * One compiled template: the pattern a message is matched against, and its longest literal part. A message that
+     * does not contain the literal cannot match the pattern, so the regex engine stays away from almost every
+     * template.
+     */
+    public record MessageTemplate(@NotNull Pattern pattern, @NotNull String anchor) {
+
+        boolean mightMatch(@NotNull String plainText) {
+            return anchor.isEmpty() || plainText.contains(anchor);
         }
     }
 }

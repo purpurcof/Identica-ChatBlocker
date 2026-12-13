@@ -8,10 +8,13 @@ import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Field;
 import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.Set;
 import java.util.regex.Pattern;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
@@ -139,6 +142,21 @@ class DefaultIdenticaMessageScannerTest {
 
         assertNull(method.invoke(scanner, "short"));
         assertNull(method.invoke(scanner, "abc"));
+    }
+
+    @DisplayName("Adjacent placeholders compile to a single bounded gap and keep their longest literal")
+    @Test
+    void adjacentPlaceholdersCompileToOneGap() throws Exception {
+        var method = DefaultIdenticaMessageScanner.class.getDeclaredMethod("compileTemplate", String.class);
+        method.setAccessible(true);
+
+        var template = (DefaultIdenticaMessageScanner.MessageTemplate) method.invoke(
+                scanner, "{prefix}{methodDisplayName} selected for {provider}.");
+
+        assertNotNull(template);
+        assertFalse(template.pattern().pattern().contains(".{0,64}?.{0,64}?"), template.pattern().pattern());
+        assertTrue(template.pattern().matcher("Steve selected for premium.").find());
+        assertEquals("selected for", template.anchor());
     }
 
     @DisplayName("Real Identica strings: all credential prompts pass the filter")
@@ -468,8 +486,13 @@ class DefaultIdenticaMessageScannerTest {
     }
 
     private void setPatterns(Set<Pattern> patterns) throws Exception {
-        Field field = DefaultIdenticaMessageScanner.class.getDeclaredField("patterns");
+        Set<DefaultIdenticaMessageScanner.MessageTemplate> templates = new LinkedHashSet<>();
+        for (Pattern pattern : patterns) {
+            templates.add(new DefaultIdenticaMessageScanner.MessageTemplate(pattern, ""));
+        }
+
+        Field field = DefaultIdenticaMessageScanner.class.getDeclaredField("templates");
         field.setAccessible(true);
-        field.set(scanner, patterns);
+        field.set(scanner, templates);
     }
 }
