@@ -7,8 +7,9 @@ import org.jetbrains.annotations.NotNull;
  *
  * <p>Message templates are compiled to regular expressions with bounded lazy gaps ({@code .{0,64}?}).
  * Several of them in one expression backtrack exponentially on hostile input (a template with five
- * placeholders took ~7 s on a 240 character message), so every match runs against a step budget and
- * fails closed when it is exceeded.
+ * placeholders took ~7 s on a 240 character message), so every template match runs against a step budget.
+ * Matching skips a template that exceeds its budget, so one pathological template cannot decide the
+ * outcome for the others.
  */
 final class BoundedCharSequence implements CharSequence {
 
@@ -37,6 +38,11 @@ final class BoundedCharSequence implements CharSequence {
     public char charAt(int index) {
         if (++steps > maxSteps) throw new BudgetExceededException();
         return delegate.charAt(index);
+    }
+
+    /** Steps taken so far, including the one that exceeded the budget. */
+    long steps() {
+        return steps;
     }
 
     @Override

@@ -8,6 +8,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Field;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.regex.Pattern;
@@ -75,9 +76,7 @@ class DefaultIdenticaMessageScannerDiscoveryTest {
         String gap = ".{0,64}?";
         String regex = gap + Pattern.quote(" - ") + gap + Pattern.quote(" - ") + gap + Pattern.quote(" - ")
                 + gap + Pattern.quote(" - ") + gap + Pattern.quote(" done");
-        Field field = DefaultIdenticaMessageScanner.class.getDeclaredField("patterns");
-        field.setAccessible(true);
-        field.set(scanner, Set.of(Pattern.compile(regex, Pattern.DOTALL)));
+        setTemplates(scanner, new DefaultIdenticaMessageScanner.MessageTemplate(Pattern.compile(regex, Pattern.DOTALL), ""));
 
         long start = System.nanoTime();
         boolean matched = scanner.matchesAny(" - ".repeat(80));
@@ -85,5 +84,58 @@ class DefaultIdenticaMessageScannerDiscoveryTest {
 
         assertFalse(matched);
         assertTrue(millis < 1500, "matching took " + millis + " ms");
+    }
+
+    @DisplayName("A pathological template does not hide a message another template matches")
+    @Test
+    void pathologicalTemplateDoesNotHideMatchingOne() throws Exception {
+        DefaultIdenticaMessageScanner scanner = scannerWith();
+        String gap = ".{0,64}?";
+        String pathological = gap + Pattern.quote(" - ") + gap + Pattern.quote(" - ") + gap + Pattern.quote(" - ")
+                + gap + Pattern.quote(" - ") + gap + Pattern.quote(" done");
+        String prompt = "To create your password account, you have to";
+
+        setTemplates(scanner,
+                new DefaultIdenticaMessageScanner.MessageTemplate(Pattern.compile(pathological, Pattern.DOTALL), ""),
+                new DefaultIdenticaMessageScanner.MessageTemplate(Pattern.compile(Pattern.quote(prompt), Pattern.DOTALL), prompt));
+
+        long start = System.nanoTime();
+        boolean matched = scanner.matchesAny(" - ".repeat(80) + "\n" + prompt);
+        long millis = (System.nanoTime() - start) / 1_000_000;
+
+        assertTrue(matched);
+        assertTrue(millis < 1500, "matching took " + millis + " ms");
+    }
+
+    @DisplayName("Templates whose literal is absent are skipped, so they cannot exhaust the message budget")
+    @Test
+    void templatesWithAbsentLiteralsAreSkipped() throws Exception {
+        DefaultIdenticaMessageScanner scanner = scannerWith();
+        Pattern expensive = Pattern.compile(".{0,128}?" + Pattern.quote("selected for ") + ".{0,64}?" + Pattern.quote("."), Pattern.DOTALL);
+        String prompt = "6-32 characters, at least 1 uppercase, 1 lowercase,";
+
+        Set<DefaultIdenticaMessageScanner.MessageTemplate> templates = new LinkedHashSet<>();
+        for (int i = 0; i < 200; i++) {
+            templates.add(new DefaultIdenticaMessageScanner.MessageTemplate(expensive, "selected for"));
+        }
+        templates.add(new DefaultIdenticaMessageScanner.MessageTemplate(Pattern.compile(Pattern.quote(prompt), Pattern.DOTALL), prompt));
+
+        Field field = DefaultIdenticaMessageScanner.class.getDeclaredField("templates");
+        field.setAccessible(true);
+        field.set(scanner, templates);
+
+        long start = System.nanoTime();
+        boolean matched = scanner.matchesAny(" \n Identica\n \n  " + prompt + "\n ");
+        long millis = (System.nanoTime() - start) / 1_000_000;
+
+        assertTrue(matched);
+        assertTrue(millis < 500, "matching took " + millis + " ms");
+    }
+
+    private static void setTemplates(DefaultIdenticaMessageScanner scanner,
+                                     DefaultIdenticaMessageScanner.MessageTemplate... templates) throws Exception {
+        Field field = DefaultIdenticaMessageScanner.class.getDeclaredField("templates");
+        field.setAccessible(true);
+        field.set(scanner, new LinkedHashSet<>(List.of(templates)));
     }
 }

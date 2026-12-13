@@ -39,6 +39,12 @@ public class PacketEventsListener implements PacketListener {
         UUID playerUUID = user.getUUID();
         if (!filter.isBlocked(playerUUID)) return;
 
+        String text = extractText(event);
+
+        // Identica's own messages must reach the player whatever packet carries them: a proxy may send plugin chat as
+        // disguised chat, and that packet also carries other players' chat, so it cannot be dropped unconditionally.
+        if (text != null && scanner.isReady() && scanner.matchesAny(text)) return;
+
         if (isPlayerChat(event, user)) {
             // chat from other players or the server is never an Identica message
             cancel(event, playerUUID);
@@ -48,10 +54,9 @@ public class PacketEventsListener implements PacketListener {
         // without any message templates Identica's own messages cannot be told apart, so filtering would hide them
         if (!scanner.isReady()) return;
 
-        String text = extractText(event);
         if (text == null) return;
 
-        if (!scanner.matchesAny(text)) cancel(event, playerUUID);
+        cancel(event, playerUUID);
     }
 
     private static boolean isPlayerChat(PacketSendEvent event, User user) {
