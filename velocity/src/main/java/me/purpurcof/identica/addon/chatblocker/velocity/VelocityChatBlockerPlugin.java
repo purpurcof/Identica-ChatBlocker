@@ -1,6 +1,7 @@
 package me.purpurcof.identica.addon.chatblocker.velocity;
 
 import com.github.retrooper.packetevents.PacketEvents;
+import com.github.retrooper.packetevents.event.PacketListenerCommon;
 import com.github.retrooper.packetevents.event.PacketListenerPriority;
 import com.velocitypowered.api.event.proxy.ProxyShutdownEvent;
 import dev.faststats.FastStatsContext;
@@ -40,6 +41,11 @@ public class VelocityChatBlockerPlugin {
     private volatile DefaultIdenticaMessageScanner messageScanner;
     private volatile FastStatsContext context;
 
+    private volatile PacketListenerCommon packetListener;
+    private volatile IdenticaAPI identica;
+    private volatile DefaultAuthenticationHoldService heldConnections;
+    private volatile boolean stopped;
+
     @Inject
     public VelocityChatBlockerPlugin(Logger logger, FastStatsVelocity fastStats) {
         this.logger = logger;
@@ -53,7 +59,7 @@ public class VelocityChatBlockerPlugin {
                 .build();
         context.ready();
 
-        PacketEvents.getAPI().getEventManager().registerListener(
+        packetListener = PacketEvents.getAPI().getEventManager().registerListener(
                 new PacketEventsListener(this::getFilterService, this::getMessageScanner),
                 PacketListenerPriority.NORMAL
         );
@@ -68,10 +74,57 @@ public class VelocityChatBlockerPlugin {
         if (current != null) current.shutdown();
 
         logger.info("Identica-ChatBlocker shutting down");
+        shutdown();
+    }
+
+    /**
+     * Gives back what was registered, so nothing keeps calling into a plugin that is gone.
+     */
+    private void shutdown() {
+        stopped = true;
+
+        PacketListenerCommon registered = packetListener;
+        packetListener = null;
+        if (registered != null) {
+            try {
+                PacketEvents.getAPI().getEventManager().unregisterListener(registered);
+            } catch (RuntimeException e) {
+                logger.warn("Failed to unregister the packet listener", e);
+            }
+        }
+
+        DefaultIdenticaMessageScanner scanner = messageScanner;
+        DefaultAuthenticationHoldService holds = heldConnections;
+        IdenticaAPI api = identica;
+        filterService = null;
+        messageScanner = null;
+        heldConnections = null;
+        identica = null;
+        if (api == null) return;
+
+        if (scanner != null) {
+            try {
+                api.getEventManager().unregister(scanner);
+            } catch (RuntimeException e) {
+                logger.warn("Failed to unregister the message scanner", e);
+            }
+        }
+        if (holds != null) {
+            try {
+                api.getEventManager().unregister(holds);
+            } catch (RuntimeException e) {
+                logger.warn("Failed to unregister the authentication hold service", e);
+            }
+        }
     }
 
     private void initServices(IdenticaAPI identica) {
+        // Identica can become ready after this plugin was told to stop
+        if (stopped) return;
+
+        this.identica = identica;
         DefaultAuthenticationHoldService heldConnections = new DefaultAuthenticationHoldService();
+        this.heldConnections = heldConnections;
         identica.getEventManager().register(heldConnections);
 
         filterService = new DefaultMessageFilterService(identica.getPendingScenarioService(), heldConnections);

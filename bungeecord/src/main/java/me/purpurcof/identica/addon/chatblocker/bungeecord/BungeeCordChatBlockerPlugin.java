@@ -1,6 +1,7 @@
 package me.purpurcof.identica.addon.chatblocker.bungeecord;
 
 import com.github.retrooper.packetevents.PacketEvents;
+import com.github.retrooper.packetevents.event.PacketListenerCommon;
 import com.github.retrooper.packetevents.event.PacketListenerPriority;
 import dev.faststats.FastStatsContext;
 import dev.faststats.Metrics;
@@ -21,6 +22,10 @@ public class BungeeCordChatBlockerPlugin extends Plugin {
     private volatile DefaultIdenticaMessageScanner messageScanner;
 
     private volatile FastStatsContext context;
+    private volatile PacketListenerCommon packetListener;
+    private volatile IdenticaAPI identica;
+    private volatile DefaultAuthenticationHoldService heldConnections;
+    private volatile boolean stopped;
 
     @Override
     public void onEnable() {
@@ -29,7 +34,10 @@ public class BungeeCordChatBlockerPlugin extends Plugin {
                 .build();
         context.ready();
 
-        PacketEvents.getAPI().getEventManager().registerListener(
+        // a plugin reload enables this plugin again, in the same JVM
+        stopped = false;
+
+        packetListener = PacketEvents.getAPI().getEventManager().registerListener(
                 new PacketEventsListener(this::getFilterService, this::getMessageScanner),
                 PacketListenerPriority.NORMAL
         );
@@ -44,10 +52,51 @@ public class BungeeCordChatBlockerPlugin extends Plugin {
         if (current != null) current.shutdown();
 
         getLogger().info("Identica-ChatBlocker shutting down");
+        stopped = true;
+
+        // Without this a plugin reload leaves the old listener running next to the new one
+        PacketListenerCommon registered = packetListener;
+        packetListener = null;
+        if (registered != null) {
+            try {
+                PacketEvents.getAPI().getEventManager().unregisterListener(registered);
+            } catch (RuntimeException e) {
+                getLogger().warning("Failed to unregister the packet listener: " + e);
+            }
+        }
+
+        DefaultIdenticaMessageScanner scanner = messageScanner;
+        DefaultAuthenticationHoldService holds = heldConnections;
+        IdenticaAPI api = identica;
+        filterService = null;
+        messageScanner = null;
+        heldConnections = null;
+        identica = null;
+        if (api == null) return;
+
+        if (scanner != null) {
+            try {
+                api.getEventManager().unregister(scanner);
+            } catch (RuntimeException e) {
+                getLogger().warning("Failed to unregister the message scanner: " + e);
+            }
+        }
+        if (holds != null) {
+            try {
+                api.getEventManager().unregister(holds);
+            } catch (RuntimeException e) {
+                getLogger().warning("Failed to unregister the authentication hold service: " + e);
+            }
+        }
     }
 
     private void initServices(IdenticaAPI identica) {
+        // Identica can become ready after this plugin was disabled
+        if (stopped) return;
+
+        this.identica = identica;
         DefaultAuthenticationHoldService heldConnections = new DefaultAuthenticationHoldService();
+        this.heldConnections = heldConnections;
         identica.getEventManager().register(heldConnections);
 
         filterService = new DefaultMessageFilterService(identica.getPendingScenarioService(), heldConnections);
