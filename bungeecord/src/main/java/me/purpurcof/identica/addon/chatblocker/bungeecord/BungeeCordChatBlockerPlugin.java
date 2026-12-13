@@ -4,6 +4,7 @@ import com.github.retrooper.packetevents.PacketEvents;
 import com.github.retrooper.packetevents.event.PacketListenerPriority;
 import me.purpurcof.identica.addon.chatblocker.collector.DefaultIdenticaMessageScanner;
 import me.purpurcof.identica.addon.chatblocker.listener.PacketEventsListener;
+import me.purpurcof.identica.addon.chatblocker.service.DefaultAuthenticationHoldService;
 import me.purpurcof.identica.addon.chatblocker.service.DefaultMessageFilterService;
 import me.whereareiam.identica.IdenticaAPI;
 import lombok.Getter;
@@ -32,7 +33,10 @@ public class BungeeCordChatBlockerPlugin extends Plugin {
     }
 
     private void initServices(IdenticaAPI identica) {
-        filterService = new DefaultMessageFilterService(identica.getPendingScenarioService());
+        DefaultAuthenticationHoldService heldConnections = new DefaultAuthenticationHoldService();
+        identica.getEventManager().register(heldConnections);
+
+        filterService = new DefaultMessageFilterService(identica.getPendingScenarioService(), heldConnections);
 
         messageScanner = new DefaultIdenticaMessageScanner(identica);
         messageScanner.scan();

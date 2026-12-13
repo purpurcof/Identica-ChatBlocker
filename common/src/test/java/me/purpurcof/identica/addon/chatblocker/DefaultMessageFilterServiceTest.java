@@ -1,5 +1,6 @@
 package me.purpurcof.identica.addon.chatblocker;
 
+import me.purpurcof.identica.addon.chatblocker.service.AuthenticationHoldService;
 import me.purpurcof.identica.addon.chatblocker.service.DefaultMessageFilterService;
 import me.whereareiam.identica.pipeline.PendingScenarioService;
 import org.junit.jupiter.api.DisplayName;
@@ -16,7 +17,9 @@ import static org.mockito.Mockito.when;
 class DefaultMessageFilterServiceTest {
 
     private final PendingScenarioService pendingScenarios = mock(PendingScenarioService.class);
-    private final DefaultMessageFilterService service = new DefaultMessageFilterService(pendingScenarios);
+    private final AuthenticationHoldService heldConnections = mock(AuthenticationHoldService.class);
+    private final DefaultMessageFilterService service = new DefaultMessageFilterService(
+            pendingScenarios, heldConnections);
 
     @DisplayName("Blocks a connection while Identica waits for it to authenticate, register or migrate")
     @Test
@@ -27,13 +30,21 @@ class DefaultMessageFilterServiceTest {
         assertTrue(service.isBlocked(connection));
     }
 
+    @DisplayName("Keeps blocking a connection whose login was resolved but whose transfer has not been reached")
+    @Test
+    void blocksHeldConnectionWithoutPendingScenario() {
+        UUID connection = UUID.randomUUID();
+        when(heldConnections.isHeld(connection)).thenReturn(true);
+
+        assertTrue(service.isBlocked(connection));
+    }
+
     @DisplayName("Lets a connection through once nothing is pending for it")
     @Test
     void allowsConnectionWithoutPendingScenario() {
         assertFalse(service.isBlocked(UUID.randomUUID()));
     }
 
-    @SuppressWarnings("DataFlowIssue")
     @DisplayName("A connection without a UUID is never blocked (and does not throw)")
     @Test
     void nullConnectionIsNotBlocked() {
