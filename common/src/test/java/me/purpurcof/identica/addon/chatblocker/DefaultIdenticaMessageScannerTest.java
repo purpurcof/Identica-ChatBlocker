@@ -53,7 +53,17 @@ class DefaultIdenticaMessageScannerTest {
         setPatterns(Set.of(Pattern.compile("Hello World", Pattern.DOTALL)));
 
         assertTrue(scanner.matchesAny("Hello World"));
-        assertTrue(scanner.matchesAny("prefix Hello World suffix"));
+        assertTrue(scanner.matchesAny("Hello World and then some"));
+        assertTrue(scanner.matchesAny("a line that is not a template\nHello World"));
+    }
+
+    @DisplayName("Returns false when the template only appears inside the text, not at the start of a line")
+    @Test
+    void matchesAnyRequiresTheTemplateAtTheStartOfALine() throws Exception {
+        setPatterns(Set.of(Pattern.compile("Hello World", Pattern.DOTALL)));
+
+        assertFalse(scanner.matchesAny("prefix Hello World suffix"));
+        assertFalse(scanner.matchesAny("<Mallory> Hello World"));
     }
 
     @DisplayName("Returns false when input does not match any pattern")
@@ -455,15 +465,20 @@ class DefaultIdenticaMessageScannerTest {
         assertTrue(scanner.matchesAny("No providers matched, if this issue persists"));
     }
 
-    @DisplayName("Real Identica strings: enrollment entry format with placeholders passes")
+    // Replaces a test that built a pattern by hand which the scanner never produces: "▪ [{providerName}]: {description}"
+    // has too little literal text of its own to be compiled, so an entry line is only accepted as part of its body.
+    @DisplayName("Real Identica strings: an enrollment entry line is accepted as part of its body, not on its own")
     @Test
-    void realIdenticaEnrollmentEntryFormatPasses() throws Exception {
-        setPatterns(Set.of(
-                Pattern.compile(Pattern.quote("[") + ".{0,64}?" + Pattern.quote("]:") + ".{0,64}?" + Pattern.quote("{description}"), Pattern.DOTALL)
-        ));
+    void realIdenticaEnrollmentEntryLineRidesOnItsBody() {
+        DefaultIdenticaMessageScanner scanned = DefaultIdenticaMessageScannerScanTest.scannerWith(
+                null,
+                "  <white>Provider selections:</white>",
+                "{selections}",
+                "<dark_gray>▪</dark_gray> <gray>[{providerName}]</gray>: <white>{description}</white>"
+        );
 
-        assertTrue(scanner.matchesAny("[premium]: {description}"));
-        assertTrue(scanner.matchesAny("[credential]: {description}"));
+        assertTrue(scanned.matchesAny("\n  Provider selections:\n  ▪ [premium]: Mojang accounts\n  ▪ [credential]: Password"));
+        assertFalse(scanned.matchesAny("▪ [premium]: Mojang accounts"));
     }
 
     @DisplayName("Real Identica strings: all non-Identica messages are blocked")
