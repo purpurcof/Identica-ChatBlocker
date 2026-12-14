@@ -4,6 +4,7 @@ import com.github.retrooper.packetevents.PacketEvents;
 import com.github.retrooper.packetevents.event.PacketListenerCommon;
 import com.github.retrooper.packetevents.event.PacketListenerPriority;
 import com.velocitypowered.api.event.proxy.ProxyShutdownEvent;
+import dev.faststats.ErrorTracker;
 import dev.faststats.FastStatsContext;
 import dev.faststats.Metrics;
 import dev.faststats.velocity.FastStatsVelocity;
@@ -40,6 +41,7 @@ public class VelocityChatBlockerPlugin {
     @Getter
     private volatile DefaultIdenticaMessageScanner messageScanner;
     private volatile FastStatsContext context;
+    private volatile ErrorTracker errorTracker;
 
     private volatile PacketListenerCommon packetListener;
     private volatile IdenticaAPI identica;
@@ -54,9 +56,12 @@ public class VelocityChatBlockerPlugin {
 
     @Subscribe
     public void onProxyInitialize(ProxyInitializeEvent event) {
+        ErrorTracker tracker = ErrorTracker.contextAware();
         context = fastStats.builder()
                 .metrics(Metrics.Factory::create)
+                .errorTrackerService(tracker)
                 .build();
+        errorTracker = tracker;
         context.ready();
 
         packetListener = PacketEvents.getAPI().getEventManager().registerListener(
@@ -70,8 +75,12 @@ public class VelocityChatBlockerPlugin {
     @Subscribe
     public void onProxyShutdown(ProxyShutdownEvent event) {
         FastStatsContext current = context;
+        ErrorTracker tracker = errorTracker;
         context = null;
+        errorTracker = null;
         if (current != null) current.shutdown();
+        // the tracker replaces the JVM's uncaught exception handler, so it has to be detached again
+        if (tracker != null) tracker.detachErrorContext();
 
         logger.info("Identica-ChatBlocker shutting down");
         shutdown();
