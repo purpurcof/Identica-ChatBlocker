@@ -3,6 +3,7 @@ package me.purpurcof.identica.addon.chatblocker.bungeecord;
 import com.github.retrooper.packetevents.PacketEvents;
 import com.github.retrooper.packetevents.event.PacketListenerCommon;
 import com.github.retrooper.packetevents.event.PacketListenerPriority;
+import dev.faststats.ErrorTracker;
 import dev.faststats.FastStatsContext;
 import dev.faststats.Metrics;
 import dev.faststats.bungee.FastStatsBungee;
@@ -22,6 +23,7 @@ public class BungeeCordChatBlockerPlugin extends Plugin {
     private volatile DefaultIdenticaMessageScanner messageScanner;
 
     private volatile FastStatsContext context;
+    private volatile ErrorTracker errorTracker;
     private volatile PacketListenerCommon packetListener;
     private volatile IdenticaAPI identica;
     private volatile DefaultAuthenticationHoldService heldConnections;
@@ -29,9 +31,12 @@ public class BungeeCordChatBlockerPlugin extends Plugin {
 
     @Override
     public void onEnable() {
+        ErrorTracker tracker = ErrorTracker.contextAware();
         context = FastStatsBungee.builder(this)
                 .metrics(Metrics.Factory::create)
+                .errorTrackerService(tracker)
                 .build();
+        errorTracker = tracker;
         context.ready();
 
         // a plugin reload enables this plugin again, in the same JVM
@@ -48,8 +53,12 @@ public class BungeeCordChatBlockerPlugin extends Plugin {
     @Override
     public void onDisable() {
         FastStatsContext current = context;
+        ErrorTracker tracker = errorTracker;
         context = null;
+        errorTracker = null;
         if (current != null) current.shutdown();
+        // the tracker replaces the JVM's uncaught exception handler, so it has to be detached again
+        if (tracker != null) tracker.detachErrorContext();
 
         getLogger().info("Identica-ChatBlocker shutting down");
         stopped = true;
