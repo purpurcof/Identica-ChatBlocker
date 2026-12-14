@@ -21,6 +21,7 @@ dependencyResolutionManagement {
         maven("https://repo.opencollab.dev/maven-snapshots/")
         maven("https://repo.codemc.io/repository/maven-releases/")
         maven("https://repo.codemc.io/repository/maven-snapshots/")
+        maven("https://repo.faststats.dev/releases")
         // The PacketEvents plugin the live tests install on the proxy, as a release of its own platform.
         exclusiveContent {
             forRepository {

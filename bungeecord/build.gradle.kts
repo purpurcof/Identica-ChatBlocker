@@ -11,6 +11,7 @@ repositories {
 
 dependencies {
     compileOnly(libs.bungeecord)
+    implementation(libs.faststats.bungeecord)
     implementation(libs.attache.bungeecord)
     compileOnly(libs.packetevents.api)
     compileOnly(libs.packetevents.bungeecord)

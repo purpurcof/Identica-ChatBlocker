@@ -19,6 +19,7 @@ commandant = "1.0.0"
 packetevents = "2.14.1-SNAPSHOT"
 # the release the live tests install on the proxy, from Modrinth
 packetevents-plugin = "2.14.0"
+faststats = "0.33.0"
 
 [libraries]
 identica-api = { group = "me.whereareiam.identica", name = "api", version.ref = "identica" }
@@ -45,6 +46,10 @@ attache-bungeecord = { group = "me.whereareiam", name = "attache-bungeecord", ve
 packetevents-api = { group = "com.github.retrooper", name = "packetevents-api", version.ref = "packetevents" }
 packetevents-velocity = { group = "com.github.retrooper", name = "packetevents-velocity", version.ref = "packetevents" }
 packetevents-bungeecord = { group = "com.github.retrooper", name = "packetevents-bungeecord", version.ref = "packetevents" }
+
+# metrics
+faststats-bungeecord = { group = "dev.faststats.metrics", name = "bungeecord", version.ref = "faststats" }
+faststats-velocity = { group = "dev.faststats.metrics", name = "velocity", version.ref = "faststats" }
 
 shadow-gradle-plugin = { group = "com.gradleup.shadow", name = "shadow-gradle-plugin", version.ref = "shadow" }
 
