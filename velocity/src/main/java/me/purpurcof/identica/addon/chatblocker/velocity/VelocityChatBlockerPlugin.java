@@ -3,6 +3,9 @@ package me.purpurcof.identica.addon.chatblocker.velocity;
 import com.github.retrooper.packetevents.PacketEvents;
 import com.github.retrooper.packetevents.event.PacketListenerPriority;
 import com.velocitypowered.api.event.proxy.ProxyShutdownEvent;
+import dev.faststats.FastStatsContext;
+import dev.faststats.Metrics;
+import dev.faststats.velocity.FastStatsVelocity;
 import me.purpurcof.identica.addon.chatblocker.listener.PacketEventsListener;
 import com.google.inject.Inject;
 import com.velocitypowered.api.event.Subscribe;
@@ -30,18 +33,26 @@ import org.slf4j.Logger;
 public class VelocityChatBlockerPlugin {
 
     private final Logger logger;
+    private final FastStatsVelocity fastStats;
     @Getter
     private volatile DefaultMessageFilterService filterService;
     @Getter
     private volatile DefaultIdenticaMessageScanner messageScanner;
+    private volatile FastStatsContext context;
 
     @Inject
-    public VelocityChatBlockerPlugin(Logger logger) {
+    public VelocityChatBlockerPlugin(Logger logger, FastStatsVelocity fastStats) {
         this.logger = logger;
+        this.fastStats = fastStats;
     }
 
     @Subscribe
     public void onProxyInitialize(ProxyInitializeEvent event) {
+        context = fastStats.builder()
+                .metrics(Metrics.Factory::create)
+                .build();
+        context.ready();
+
         PacketEvents.getAPI().getEventManager().registerListener(
                 new PacketEventsListener(this::getFilterService, this::getMessageScanner),
                 PacketListenerPriority.NORMAL
@@ -52,6 +63,10 @@ public class VelocityChatBlockerPlugin {
 
     @Subscribe
     public void onProxyShutdown(ProxyShutdownEvent event) {
+        FastStatsContext current = context;
+        context = null;
+        if (current != null) current.shutdown();
+
         logger.info("Identica-ChatBlocker shutting down");
     }
 

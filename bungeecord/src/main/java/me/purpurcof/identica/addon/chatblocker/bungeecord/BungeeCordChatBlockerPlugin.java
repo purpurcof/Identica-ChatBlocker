@@ -2,6 +2,9 @@ package me.purpurcof.identica.addon.chatblocker.bungeecord;
 
 import com.github.retrooper.packetevents.PacketEvents;
 import com.github.retrooper.packetevents.event.PacketListenerPriority;
+import dev.faststats.FastStatsContext;
+import dev.faststats.Metrics;
+import dev.faststats.bungee.FastStatsBungee;
 import me.purpurcof.identica.addon.chatblocker.collector.DefaultIdenticaMessageScanner;
 import me.purpurcof.identica.addon.chatblocker.listener.PacketEventsListener;
 import me.purpurcof.identica.addon.chatblocker.service.DefaultAuthenticationHoldService;
@@ -17,8 +20,15 @@ public class BungeeCordChatBlockerPlugin extends Plugin {
     @Getter
     private volatile DefaultIdenticaMessageScanner messageScanner;
 
+    private volatile FastStatsContext context;
+
     @Override
     public void onEnable() {
+        context = FastStatsBungee.builder(this)
+                .metrics(Metrics.Factory::create)
+                .build();
+        context.ready();
+
         PacketEvents.getAPI().getEventManager().registerListener(
                 new PacketEventsListener(this::getFilterService, this::getMessageScanner),
                 PacketListenerPriority.NORMAL
@@ -29,6 +39,10 @@ public class BungeeCordChatBlockerPlugin extends Plugin {
 
     @Override
     public void onDisable() {
+        FastStatsContext current = context;
+        context = null;
+        if (current != null) current.shutdown();
+
         getLogger().info("Identica-ChatBlocker shutting down");
     }
 

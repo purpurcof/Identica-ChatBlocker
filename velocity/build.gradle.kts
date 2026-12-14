@@ -9,6 +9,7 @@ repositories {
 dependencies {
     compileOnly(libs.velocity)
     annotationProcessor(libs.velocity)
+    implementation(libs.faststats.velocity)
     compileOnly(libs.packetevents.api)
     compileOnly(libs.packetevents.velocity)
 
