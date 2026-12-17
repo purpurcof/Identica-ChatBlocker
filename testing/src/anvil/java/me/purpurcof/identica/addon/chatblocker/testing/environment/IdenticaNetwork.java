@@ -60,7 +60,7 @@ public final class IdenticaNetwork {
 				.cache(libraries("identica-libraries", Path.of(DATA, ".libraries")))
 				.cache(libraries("identica-provider-libraries", Path.of(DATA, "providers", ".libraries")));
 
-		identicaFiles().forEach((file, content) -> workspace.asset(text("identica-configuration", Path.of(DATA, file), content)));
+		identicaFiles().forEach((file, content) -> workspace.asset(text(Path.of(DATA, file), content)));
 
 		return MinecraftProxy.builder()
 				.name(PROXY)
@@ -140,7 +140,7 @@ public final class IdenticaNetwork {
 		return WorkspaceAsset.builder().group(name).source(AssetSource.artifact(name)).target(target).build();
 	}
 
-	private static WorkspaceAsset text(String group, Path target, String content) {
-		return WorkspaceAsset.builder().group(group).source(AssetSource.text(content)).target(target).build();
+	private static WorkspaceAsset text(Path target, String content) {
+		return WorkspaceAsset.builder().group("identica-configuration").source(AssetSource.text(content)).target(target).build();
 	}
 }

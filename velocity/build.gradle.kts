@@ -2,10 +2,6 @@ plugins {
     id("platform-conventions")
 }
 
-repositories {
-    maven("https://repo.codemc.io/repository/maven-releases/")
-}
-
 dependencies {
     compileOnly(libs.velocity)
     annotationProcessor(libs.velocity)
@@ -18,6 +14,7 @@ dependencies {
 
 // the plugin version comes from the Gradle project version (see src/main/templates)
 val generateBuildConstants = tasks.register<Copy>("generateBuildConstants") {
+    description = "Expands the plugin templates with the project version."
     val properties = mapOf("version" to project.version.toString())
     inputs.properties(properties)
     from("src/main/templates")

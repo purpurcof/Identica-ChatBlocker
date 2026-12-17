@@ -65,6 +65,7 @@ public class DefaultIdenticaMessageScanner implements IdenticaMessageScanner, Ev
      * {@code /identica admin reload} replaces the message documents, so the patterns are built again from the new ones.
      */
     @IdenticEvent
+    @SuppressWarnings("unused")
     public void onReloaded(IdenticaReloadedEvent event) {
         scan();
     }
@@ -191,7 +192,6 @@ public class DefaultIdenticaMessageScanner implements IdenticaMessageScanner, Ev
             if (!(bean instanceof Messages messages)) continue;
 
             String prefix = messages.getPrefix();
-            if (prefix == null) continue;
 
             String plain = MessageText.toPlain(prefix);
             return plain.isEmpty() ? null : plain;
@@ -261,7 +261,7 @@ public class DefaultIdenticaMessageScanner implements IdenticaMessageScanner, Ev
      * @return whether a literal was appended
      */
     private static boolean flush(StringBuilder regex, StringBuilder segment, int pendingGaps) {
-        if (segment.length() == 0) return false;
+        if (segment.isEmpty()) return false;
 
         if (pendingGaps > 0) {
             regex.append(".{0,").append((long) pendingGaps * MAX_PLACEHOLDER_GAP).append("}?");
