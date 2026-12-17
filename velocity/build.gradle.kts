@@ -2,10 +2,6 @@ plugins {
     id("platform-conventions")
 }
 
-repositories {
-    maven("https://repo.codemc.io/repository/maven-releases/")
-}
-
 dependencies {
     compileOnly(libs.velocity)
     annotationProcessor(libs.velocity)

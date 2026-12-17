@@ -5,10 +5,6 @@ plugins {
     alias(libs.plugins.attache)
 }
 
-repositories {
-    maven("https://repo.codemc.io/repository/maven-releases/")
-}
-
 dependencies {
     compileOnly(libs.bungeecord)
     implementation(libs.faststats.bungeecord)
