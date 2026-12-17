@@ -11,7 +11,6 @@ dependencies {
     implementation(libs.attache.bungeecord)
     compileOnly(libs.packetevents.api)
     compileOnly(libs.packetevents.bungeecord)
-    compileOnly(libs.adventure.text.serializer.plain)
     attache(libs.adventure.text.serializer.plain)
 
     testImplementation(libs.bungeecord)

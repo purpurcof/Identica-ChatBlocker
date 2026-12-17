@@ -1,6 +1,7 @@
 package me.purpurcof.identica.addon.chatblocker;
 
 import me.purpurcof.identica.addon.chatblocker.collector.DefaultIdenticaMessageScanner;
+import me.purpurcof.identica.addon.chatblocker.collector.IdenticaMessageScanner;
 import me.whereareiam.identica.IdenticaAPI;
 import me.whereareiam.identica.config.ConfigCatalog;
 import me.whereareiam.identica.model.config.MessageDocument;
@@ -22,15 +23,17 @@ import static org.mockito.Mockito.when;
 class DefaultIdenticaMessageScannerDiscoveryTest {
 
     // shaped like Identica's messages documents (a class hierarchy with lists)
+    @SuppressWarnings("unused") // read by the scanner through reflection
     static class BaseMessages implements MessageDocument {
         String expired = "<red>Your authentication window has expired.</red>";
     }
 
+    @SuppressWarnings("unused") // read by the scanner through reflection
     static class CredentialMessages extends BaseMessages {
         List<String> prompt = List.of("<gray>Use <yellow>/pass</yellow> [Password] to continue.</gray>");
     }
 
-    private static DefaultIdenticaMessageScanner scannerWith(MessageDocument... documents) {
+    private static IdenticaMessageScanner scannerWith(MessageDocument... documents) {
         ConfigCatalog catalog = mock(ConfigCatalog.class);
         when(catalog.documents(MessageDocument.class)).thenReturn(List.of(documents));
         IdenticaAPI identica = mock(IdenticaAPI.class);
@@ -48,7 +51,7 @@ class DefaultIdenticaMessageScannerDiscoveryTest {
     @DisplayName("Scans every messages document of the config catalog, including provider documents")
     @Test
     void scansAllBeans() {
-        DefaultIdenticaMessageScanner scanner = scannerWith(new CredentialMessages());
+        IdenticaMessageScanner scanner = scannerWith(new CredentialMessages());
 
         scanner.scan();
 
@@ -61,7 +64,7 @@ class DefaultIdenticaMessageScannerDiscoveryTest {
     @DisplayName("Is not ready when the catalog holds no messages document")
     @Test
     void notReadyWithoutBeans() {
-        DefaultIdenticaMessageScanner scanner = scannerWith();
+        IdenticaMessageScanner scanner = scannerWith();
 
         scanner.scan();
 
@@ -71,7 +74,7 @@ class DefaultIdenticaMessageScannerDiscoveryTest {
     @DisplayName("A pathological template/message pair is cut off by the step budget instead of burning CPU")
     @Test
     void pathologicalMatchIsBounded() throws Exception {
-        DefaultIdenticaMessageScanner scanner = scannerWith();
+        IdenticaMessageScanner scanner = scannerWith();
         // five placeholders compiled the way the scanner compiles them: {a} - {b} - {c} - {d} - {e} done
         String gap = ".{0,64}?";
         String regex = gap + Pattern.quote(" - ") + gap + Pattern.quote(" - ") + gap + Pattern.quote(" - ")
@@ -89,7 +92,7 @@ class DefaultIdenticaMessageScannerDiscoveryTest {
     @DisplayName("A pathological template does not hide a message another template matches")
     @Test
     void pathologicalTemplateDoesNotHideMatchingOne() throws Exception {
-        DefaultIdenticaMessageScanner scanner = scannerWith();
+        IdenticaMessageScanner scanner = scannerWith();
         String gap = ".{0,64}?";
         String pathological = gap + Pattern.quote(" - ") + gap + Pattern.quote(" - ") + gap + Pattern.quote(" - ")
                 + gap + Pattern.quote(" - ") + gap + Pattern.quote(" done");
@@ -110,7 +113,7 @@ class DefaultIdenticaMessageScannerDiscoveryTest {
     @DisplayName("Templates whose literal is absent are skipped, so they cannot exhaust the message budget")
     @Test
     void templatesWithAbsentLiteralsAreSkipped() throws Exception {
-        DefaultIdenticaMessageScanner scanner = scannerWith();
+        IdenticaMessageScanner scanner = scannerWith();
         Pattern expensive = Pattern.compile(".{0,128}?" + Pattern.quote("selected for ") + ".{0,64}?" + Pattern.quote("."), Pattern.DOTALL);
         String prompt = "6-32 characters, at least 1 uppercase, 1 lowercase,";
 
@@ -132,7 +135,7 @@ class DefaultIdenticaMessageScannerDiscoveryTest {
         assertTrue(millis < 500, "matching took " + millis + " ms");
     }
 
-    private static void setTemplates(DefaultIdenticaMessageScanner scanner,
+    private static void setTemplates(IdenticaMessageScanner scanner,
                                      DefaultIdenticaMessageScanner.MessageTemplate... templates) throws Exception {
         Field field = DefaultIdenticaMessageScanner.class.getDeclaredField("templates");
         field.setAccessible(true);

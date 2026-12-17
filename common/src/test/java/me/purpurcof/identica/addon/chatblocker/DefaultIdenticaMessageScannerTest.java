@@ -1,6 +1,7 @@
 package me.purpurcof.identica.addon.chatblocker;
 
 import me.purpurcof.identica.addon.chatblocker.collector.DefaultIdenticaMessageScanner;
+import me.purpurcof.identica.addon.chatblocker.collector.IdenticaMessageScanner;
 import me.whereareiam.identica.IdenticaAPI;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -470,7 +471,7 @@ class DefaultIdenticaMessageScannerTest {
     @DisplayName("Real Identica strings: an enrollment entry line is accepted as part of its body, not on its own")
     @Test
     void realIdenticaEnrollmentEntryLineRidesOnItsBody() {
-        DefaultIdenticaMessageScanner scanned = DefaultIdenticaMessageScannerScanTest.scannerWith(
+        IdenticaMessageScanner scanned = DefaultIdenticaMessageScannerScanTest.scannerWith(
                 null,
                 "  <white>Provider selections:</white>",
                 "{selections}",

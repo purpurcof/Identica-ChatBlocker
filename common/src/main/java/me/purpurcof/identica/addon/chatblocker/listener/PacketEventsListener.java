@@ -8,8 +8,8 @@ import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerCh
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerDisguisedChat;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSystemChatMessage;
 import lombok.RequiredArgsConstructor;
-import me.purpurcof.identica.addon.chatblocker.collector.DefaultIdenticaMessageScanner;
-import me.purpurcof.identica.addon.chatblocker.service.DefaultMessageFilterService;
+import me.purpurcof.identica.addon.chatblocker.collector.IdenticaMessageScanner;
+import me.purpurcof.identica.addon.chatblocker.service.MessageFilterService;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.jetbrains.annotations.NotNull;
 
@@ -23,16 +23,16 @@ public class PacketEventsListener implements PacketListener {
 
     private static final Logger LOGGER = Logger.getLogger(PacketEventsListener.class.getName());
 
-    private final Supplier<DefaultMessageFilterService> filterService;
-    private final Supplier<DefaultIdenticaMessageScanner> messageScanner;
+    private final Supplier<MessageFilterService> filterService;
+    private final Supplier<IdenticaMessageScanner> messageScanner;
 
     @Override
     public void onPacketSend(@NotNull PacketSendEvent event) {
         if (!isChatPacket(event)) return;
         if (event.isCancelled()) return;
 
-        DefaultMessageFilterService filter = filterService.get();
-        DefaultIdenticaMessageScanner scanner = messageScanner.get();
+        MessageFilterService filter = filterService.get();
+        IdenticaMessageScanner scanner = messageScanner.get();
         if (filter == null || scanner == null) return;
 
         User user = event.getUser();
@@ -65,7 +65,6 @@ public class PacketEventsListener implements PacketListener {
         if (!name.equals("CHAT_MESSAGE")) return false;
 
         ClientVersion version = user.getClientVersion();
-        if (version == null) return false;
         return version.isNewerThanOrEquals(ClientVersion.V_1_19);
     }
 

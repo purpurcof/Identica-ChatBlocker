@@ -64,4 +64,3 @@ anvil-capability-default = { id = "me.whereareiam.anvil.capability.default", ver
 anvil-platform-paper = { id = "me.whereareiam.anvil.platform.paper", version.ref = "anvil" }
 anvil-platform-velocity = { id = "me.whereareiam.anvil.platform.velocity", version.ref = "anvil" }
 attache = { id = "me.whereareiam.attache", version.ref = "attache" }
-shadow = { id = "com.gradleup.shadow", version.ref = "shadow" }

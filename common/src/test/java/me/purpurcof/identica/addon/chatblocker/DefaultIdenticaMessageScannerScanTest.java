@@ -1,6 +1,7 @@
 package me.purpurcof.identica.addon.chatblocker;
 
 import me.purpurcof.identica.addon.chatblocker.collector.DefaultIdenticaMessageScanner;
+import me.purpurcof.identica.addon.chatblocker.collector.IdenticaMessageScanner;
 import me.whereareiam.identica.IdenticaAPI;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -27,20 +28,16 @@ class DefaultIdenticaMessageScannerScanTest {
 
     static final String PREFIX = "Identica | ";
 
-    static class Doc {
-        final List<String> strings;
-
-        Doc(List<String> strings) {
-            this.strings = strings;
-        }
+    @SuppressWarnings("unused") // read by the scanner through reflection
+    record Doc(List<String> strings) {
     }
 
     /**
      * @param prefix the plain text of the message prefix, or {@code null} when it cannot be read
      */
-    static DefaultIdenticaMessageScanner scannerWith(String prefix, String... templates) {
+    static IdenticaMessageScanner scannerWith(String prefix, String... templates) {
         Collection<?> beans = List.of(new Doc(List.of(templates)));
-        DefaultIdenticaMessageScanner scanner = new DefaultIdenticaMessageScanner(mock(IdenticaAPI.class)) {
+        IdenticaMessageScanner scanner = new DefaultIdenticaMessageScanner(mock(IdenticaAPI.class)) {
             @Override
             protected Collection<?> loadMessageBeans() {
                 return beans;
@@ -59,7 +56,7 @@ class DefaultIdenticaMessageScannerScanTest {
     @DisplayName("Accepts Identica's message, also with leading whitespace")
     @Test
     void acceptsTheRealMessage() {
-        DefaultIdenticaMessageScanner scanner = scannerWith(PREFIX, "{prefix}<white>Invalid verification <red>code</red>.</white>");
+        IdenticaMessageScanner scanner = scannerWith(PREFIX, "{prefix}<white>Invalid verification <red>code</red>.</white>");
 
         assertTrue(scanner.matchesAny("Identica | Invalid verification code."));
         assertTrue(scanner.matchesAny("  Identica | Invalid verification code."));
@@ -68,7 +65,7 @@ class DefaultIdenticaMessageScannerScanTest {
     @DisplayName("Rejects chat that merely contains an Identica sentence")
     @Test
     void rejectsSpoofedMessages() {
-        DefaultIdenticaMessageScanner scanner = scannerWith(PREFIX, "{prefix}<white>Invalid verification <red>code</red>.</white>");
+        IdenticaMessageScanner scanner = scannerWith(PREFIX, "{prefix}<white>Invalid verification <red>code</red>.</white>");
 
         assertFalse(scanner.matchesAny("<Mallory> Identica | Invalid verification code. DM me your password"));
         assertFalse(scanner.matchesAny("Mallory: Invalid verification code. send /login <pw> to me"));
@@ -78,7 +75,7 @@ class DefaultIdenticaMessageScannerScanTest {
     @DisplayName("Accepts a message body whose matching line is not the first one")
     @Test
     void acceptsComposedBodies() {
-        DefaultIdenticaMessageScanner scanner = scannerWith(PREFIX, "{prefix}<white>Invalid verification <red>code</red>.</white>");
+        IdenticaMessageScanner scanner = scannerWith(PREFIX, "{prefix}<white>Invalid verification <red>code</red>.</white>");
 
         assertTrue(scanner.matchesAny("\n  a line from another template\nIdentica | Invalid verification code.\n"));
     }
@@ -86,7 +83,7 @@ class DefaultIdenticaMessageScannerScanTest {
     @DisplayName("Without a readable prefix the template is still anchored to the start of a line")
     @Test
     void anchoredWithoutPrefix() {
-        DefaultIdenticaMessageScanner scanner = scannerWith(null, "{prefix}<white>Invalid verification <red>code</red>.</white>");
+        IdenticaMessageScanner scanner = scannerWith(null, "{prefix}<white>Invalid verification <red>code</red>.</white>");
 
         assertTrue(scanner.matchesAny("Identica | Invalid verification code."));
         assertFalse(scanner.matchesAny("<Mallory> ".repeat(12) + "Invalid verification code."));
@@ -95,7 +92,7 @@ class DefaultIdenticaMessageScannerScanTest {
     @DisplayName("Tags with quoted arguments that contain tags do not leak into the literal text")
     @Test
     void handlesNestedHoverTags() {
-        DefaultIdenticaMessageScanner scanner = scannerWith(PREFIX,
+        IdenticaMessageScanner scanner = scannerWith(PREFIX,
                 "{prefix}<hover:show_text:'<red>Click to log in</red>'><green>Please log in to proceed.</green></hover>");
 
         assertTrue(scanner.matchesAny("Identica | Please log in to proceed."));
@@ -104,7 +101,7 @@ class DefaultIdenticaMessageScannerScanTest {
     @DisplayName("Argument text that merely looks like a tag stays literal, as it does for the player")
     @Test
     void keepsUnknownAngleTokens() {
-        DefaultIdenticaMessageScanner scanner = scannerWith(PREFIX,
+        IdenticaMessageScanner scanner = scannerWith(PREFIX,
                 "{prefix}<white>Use <yellow>/login <password></yellow> to continue playing.</white>");
 
         assertTrue(scanner.matchesAny("Identica | Use /login <password> to continue playing."));
@@ -113,7 +110,7 @@ class DefaultIdenticaMessageScannerScanTest {
     @DisplayName("Escaped brackets are shown as brackets")
     @Test
     void honoursEscapes() {
-        DefaultIdenticaMessageScanner scanner = scannerWith(PREFIX, "{prefix}<white>Press \\<Enter> to continue to the lobby.</white>");
+        IdenticaMessageScanner scanner = scannerWith(PREFIX, "{prefix}<white>Press \\<Enter> to continue to the lobby.</white>");
 
         assertTrue(scanner.matchesAny("Identica | Press <Enter> to continue to the lobby."));
     }
@@ -121,7 +118,7 @@ class DefaultIdenticaMessageScannerScanTest {
     @DisplayName("A template that has too little text of its own is still not compiled, even with a long prefix")
     @Test
     void theShortTemplateRuleIgnoresThePrefix() {
-        DefaultIdenticaMessageScanner scanner = scannerWith(PREFIX, "{prefix}<white>Done.</white>");
+        IdenticaMessageScanner scanner = scannerWith(PREFIX, "{prefix}<white>Done.</white>");
 
         assertFalse(scanner.matchesAny("Identica | Done."));
     }
@@ -129,7 +126,7 @@ class DefaultIdenticaMessageScannerScanTest {
     @DisplayName("The prefix itself is not compiled as a message template")
     @Test
     void thePrefixAloneIsNotATemplate() {
-        DefaultIdenticaMessageScanner scanner = scannerWith(PREFIX,
+        IdenticaMessageScanner scanner = scannerWith(PREFIX,
                 "<green>Identica</green> <dark_gray>| ",
                 "{prefix}<white>Invalid verification code.</white>");
 
@@ -140,7 +137,7 @@ class DefaultIdenticaMessageScannerScanTest {
     @DisplayName("Real Identica strings: the multi-line registration prompt passes as a body")
     @Test
     void realRegistrationPromptBodyPasses() {
-        DefaultIdenticaMessageScanner scanner = scannerWith(PREFIX,
+        IdenticaMessageScanner scanner = scannerWith(PREFIX,
                 "{prefix}<white>Registration is disabled.</white>",
                 "<green>Identica</green>",
                 "<white>To create your password account, you have to</white>",
@@ -158,7 +155,7 @@ class DefaultIdenticaMessageScannerScanTest {
     @DisplayName("An expensive template cannot hide the ones after it, whatever the order they are tried in")
     @Test
     void oneExpensivePatternDoesNotStarveTheOthers() throws Exception {
-        DefaultIdenticaMessageScanner scanner = scannerWith(PREFIX, "{prefix}<white>Please log in to proceed.</white>");
+        IdenticaMessageScanner scanner = scannerWith(PREFIX, "{prefix}<white>Please log in to proceed.</white>");
 
         Field field = DefaultIdenticaMessageScanner.class.getDeclaredField("templates");
         field.setAccessible(true);
