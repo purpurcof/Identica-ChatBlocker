@@ -46,6 +46,7 @@ attache-bungeecord = { group = "me.whereareiam", name = "attache-bungeecord", ve
 packetevents-api = { group = "com.github.retrooper", name = "packetevents-api", version.ref = "packetevents" }
 packetevents-velocity = { group = "com.github.retrooper", name = "packetevents-velocity", version.ref = "packetevents" }
 packetevents-bungeecord = { group = "com.github.retrooper", name = "packetevents-bungeecord", version.ref = "packetevents" }
+packetevents-plugin = { group = "maven.modrinth", name = "packetevents", version.ref = "packetevents-plugin" }
 
 # metrics
 faststats-bungeecord = { group = "dev.faststats.metrics", name = "bungeecord", version.ref = "faststats" }
