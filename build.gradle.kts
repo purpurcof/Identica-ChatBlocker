@@ -2,7 +2,7 @@ import org.gradle.api.plugins.JavaPluginExtension
 import org.gradle.jvm.toolchain.JavaLanguageVersion
 
 group = "me.purpurcof.identica"
-version = "1.2.0"
+version = "1.3.0"
 
 subprojects {
     group = rootProject.group
