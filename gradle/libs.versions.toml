@@ -18,7 +18,7 @@ anvil = "3.0.0-dev.99+b5ff55b"
 commandant = "1.0.0"
 packetevents = "2.14.1-SNAPSHOT"
 # the release the live tests install on the proxy, from Modrinth
-packetevents-plugin = "2.14.0"
+packetevents-plugin = "2.14.0+velocity"
 faststats = "0.33.0"
 
 [libraries]
