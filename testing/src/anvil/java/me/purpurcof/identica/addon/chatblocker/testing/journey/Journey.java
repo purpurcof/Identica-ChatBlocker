@@ -9,16 +9,13 @@ import me.whereareiam.anvil.capability.messages.Messages;
 import me.whereareiam.anvil.capability.players.PlayerWatch;
 import me.whereareiam.anvil.capability.players.Players;
 import me.whereareiam.anvil.capability.session.Session;
+import me.whereareiam.anvil.player.api.model.text.Text;
 
 import java.time.Duration;
-import java.time.Instant;
 import java.util.List;
-import java.util.Optional;
 import java.util.function.Function;
 import java.util.function.Predicate;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
 /**
@@ -53,7 +50,7 @@ public final class Journey {
 		this.players = runningProxy.capability(Players.class);
 		this.playersWatch = players.watch();
 		this.proxy = runningProxy.console().watchFromStart();
-		this.configured = new IdenticaMessages(runningProxy.workDirectory().resolve("plugins"));
+		this.configured = new IdenticaMessages(runningProxy.files());
 	}
 
 	/**
@@ -72,7 +69,7 @@ public final class Journey {
 		proxy.printed(IdenticaNetwork.READY, Duration.ofSeconds(60));
 		session.connect();
 		session.connected(Duration.ofSeconds(30));
-		reported("[connected player] " + name + " (", "has connected");
+		reported("[connected player] " + name + " (");
 		return this;
 	}
 
@@ -81,20 +78,7 @@ public final class Journey {
 	 */
 	public Journey on(String backend) {
 		playersWatch.joined(player, backend, TIMEOUT);
-		reported("[server connection] " + name + " -> " + backend, "has connected");
-		return this;
-	}
-
-	/**
-	 * Expects the player to stay on a backend for a while, without the proxy connecting them anywhere else.
-	 */
-	public Journey remainsOn(String backend) {
-		Instant deadline = Instant.now().plus(SETTLE);
-		while (Instant.now().isBefore(deadline)) {
-			assertEquals(Optional.of(backend), players.backend(player), name + " must stay on " + backend);
-			assertTrue(session.state().connected(), name + " must stay connected");
-			sleep();
-		}
+		reported("[server connection] " + name + " -> " + backend);
 		return this;
 	}
 
@@ -106,16 +90,6 @@ public final class Journey {
 	public Journey sees(Function<IdenticaMessages, ?> message) {
 		MessageText expected = new MessageText(message.apply(configured));
 		receive(expected::in, expected);
-		return this;
-	}
-
-	/**
-	 * Expects that no message containing a configured message has arrived since the previous expectation, after
-	 * giving it time to.
-	 */
-	public Journey doesNotSee(Function<IdenticaMessages, ?> message) {
-		MessageText unexpected = new MessageText(message.apply(configured));
-		messagesWatch.neverReceived(unexpected::in, SETTLE);
 		return this;
 	}
 
@@ -167,7 +141,7 @@ public final class Journey {
 	 * Returns the messages received since the previous expectation, without consuming them.
 	 */
 	private List<String> unread() {
-		return List.copyOf(messagesWatch.unread());
+		return messagesWatch.unread().stream().map(Text::plain).toList();
 	}
 
 	/**
@@ -184,20 +158,11 @@ public final class Journey {
 	/**
 	 * Waits for a proxy console line after the last one this journey matched.
 	 */
-	private void reported(String subject, String event) {
+	private void reported(String subject) {
 		try {
-			proxy.printed(line -> line.contains(subject) && line.contains(event), TIMEOUT);
+			proxy.printed(line -> line.contains(subject) && line.contains("has connected"), TIMEOUT);
 		} catch (IllegalStateException timeout) {
-			fail("The proxy did not report \"" + subject + " ... " + event + "\"", timeout);
-		}
-	}
-
-	private static void sleep() {
-		try {
-			Thread.sleep(200);
-		} catch (InterruptedException interrupted) {
-			Thread.currentThread().interrupt();
-			throw new IllegalStateException("Interrupted during a journey", interrupted);
+			fail("The proxy did not report \"" + subject + " ... has connected\"", timeout);
 		}
 	}
 }

@@ -1,6 +1,7 @@
 package me.purpurcof.identica.addon.chatblocker;
 
 import me.purpurcof.identica.addon.chatblocker.collector.DefaultIdenticaMessageScanner;
+import me.purpurcof.identica.addon.chatblocker.collector.IdenticaMessageScanner;
 import me.whereareiam.identica.IdenticaAPI;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -8,10 +9,13 @@ import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Field;
 import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.Set;
 import java.util.regex.Pattern;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
@@ -50,7 +54,17 @@ class DefaultIdenticaMessageScannerTest {
         setPatterns(Set.of(Pattern.compile("Hello World", Pattern.DOTALL)));
 
         assertTrue(scanner.matchesAny("Hello World"));
-        assertTrue(scanner.matchesAny("prefix Hello World suffix"));
+        assertTrue(scanner.matchesAny("Hello World and then some"));
+        assertTrue(scanner.matchesAny("a line that is not a template\nHello World"));
+    }
+
+    @DisplayName("Returns false when the template only appears inside the text, not at the start of a line")
+    @Test
+    void matchesAnyRequiresTheTemplateAtTheStartOfALine() throws Exception {
+        setPatterns(Set.of(Pattern.compile("Hello World", Pattern.DOTALL)));
+
+        assertFalse(scanner.matchesAny("prefix Hello World suffix"));
+        assertFalse(scanner.matchesAny("<Mallory> Hello World"));
     }
 
     @DisplayName("Returns false when input does not match any pattern")
@@ -139,6 +153,21 @@ class DefaultIdenticaMessageScannerTest {
 
         assertNull(method.invoke(scanner, "short"));
         assertNull(method.invoke(scanner, "abc"));
+    }
+
+    @DisplayName("Adjacent placeholders compile to a single bounded gap and keep their longest literal")
+    @Test
+    void adjacentPlaceholdersCompileToOneGap() throws Exception {
+        var method = DefaultIdenticaMessageScanner.class.getDeclaredMethod("compileTemplate", String.class);
+        method.setAccessible(true);
+
+        var template = (DefaultIdenticaMessageScanner.MessageTemplate) method.invoke(
+                scanner, "{prefix}{methodDisplayName} selected for {provider}.");
+
+        assertNotNull(template);
+        assertFalse(template.pattern().pattern().contains(".{0,64}?.{0,64}?"), template.pattern().pattern());
+        assertTrue(template.pattern().matcher("Steve selected for premium.").find());
+        assertEquals("selected for", template.anchor());
     }
 
     @DisplayName("Real Identica strings: all credential prompts pass the filter")
@@ -437,15 +466,20 @@ class DefaultIdenticaMessageScannerTest {
         assertTrue(scanner.matchesAny("No providers matched, if this issue persists"));
     }
 
-    @DisplayName("Real Identica strings: enrollment entry format with placeholders passes")
+    // Replaces a test that built a pattern by hand which the scanner never produces: "▪ [{providerName}]: {description}"
+    // has too little literal text of its own to be compiled, so an entry line is only accepted as part of its body.
+    @DisplayName("Real Identica strings: an enrollment entry line is accepted as part of its body, not on its own")
     @Test
-    void realIdenticaEnrollmentEntryFormatPasses() throws Exception {
-        setPatterns(Set.of(
-                Pattern.compile(Pattern.quote("[") + ".{0,64}?" + Pattern.quote("]:") + ".{0,64}?" + Pattern.quote("{description}"), Pattern.DOTALL)
-        ));
+    void realIdenticaEnrollmentEntryLineRidesOnItsBody() {
+        IdenticaMessageScanner scanned = DefaultIdenticaMessageScannerScanTest.scannerWith(
+                null,
+                "  <white>Provider selections:</white>",
+                "{selections}",
+                "<dark_gray>▪</dark_gray> <gray>[{providerName}]</gray>: <white>{description}</white>"
+        );
 
-        assertTrue(scanner.matchesAny("[premium]: {description}"));
-        assertTrue(scanner.matchesAny("[credential]: {description}"));
+        assertTrue(scanned.matchesAny("\n  Provider selections:\n  ▪ [premium]: Mojang accounts\n  ▪ [credential]: Password"));
+        assertFalse(scanned.matchesAny("▪ [premium]: Mojang accounts"));
     }
 
     @DisplayName("Real Identica strings: all non-Identica messages are blocked")
@@ -468,8 +502,13 @@ class DefaultIdenticaMessageScannerTest {
     }
 
     private void setPatterns(Set<Pattern> patterns) throws Exception {
-        Field field = DefaultIdenticaMessageScanner.class.getDeclaredField("patterns");
+        Set<DefaultIdenticaMessageScanner.MessageTemplate> templates = new LinkedHashSet<>();
+        for (Pattern pattern : patterns) {
+            templates.add(new DefaultIdenticaMessageScanner.MessageTemplate(pattern, ""));
+        }
+
+        Field field = DefaultIdenticaMessageScanner.class.getDeclaredField("templates");
         field.setAccessible(true);
-        field.set(scanner, patterns);
+        field.set(scanner, templates);
     }
 }

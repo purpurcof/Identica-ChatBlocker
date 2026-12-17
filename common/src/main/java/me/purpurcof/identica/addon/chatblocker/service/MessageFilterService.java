@@ -1,10 +1,10 @@
 package me.purpurcof.identica.addon.chatblocker.service;
 
-import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.UUID;
 
 public interface MessageFilterService {
 
-    boolean isBlocked(@NotNull UUID connectionUniqueId);
+    boolean isBlocked(@Nullable UUID connectionUniqueId);
 }
