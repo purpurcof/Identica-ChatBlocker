@@ -56,20 +56,32 @@ public class VelocityChatBlockerPlugin {
 
     @Subscribe
     public void onProxyInitialize(ProxyInitializeEvent event) {
-        ErrorTracker tracker = ErrorTracker.contextAware();
-        context = fastStats.builder()
-                .metrics(Metrics.Factory::create)
-                .errorTrackerService(tracker)
-                .build();
-        errorTracker = tracker;
-        context.ready();
-
         packetListener = PacketEvents.getAPI().getEventManager().registerListener(
                 new PacketEventsListener(this::getFilterService, this::getMessageScanner),
                 PacketListenerPriority.NORMAL
         );
 
         IdenticaAPI.whenReady(this::initServices);
+
+        startMetrics();
+    }
+
+    /**
+     * Telemetry is optional: a failure to start it must not leave the blocker unregistered.
+     */
+    private void startMetrics() {
+        try {
+            ErrorTracker tracker = ErrorTracker.contextAware();
+            FastStatsContext started = fastStats.builder()
+                    .metrics(Metrics.Factory::create)
+                    .errorTrackerService(tracker)
+                    .build();
+            context = started;
+            errorTracker = tracker;
+            started.ready();
+        } catch (LinkageError | RuntimeException e) {
+            logger.warn("Could not start FastStats; metrics and error tracking are disabled", e);
+        }
     }
 
     @Subscribe

@@ -15,6 +15,8 @@ import me.whereareiam.identica.IdenticaAPI;
 import lombok.Getter;
 import net.md_5.bungee.api.plugin.Plugin;
 
+import java.util.logging.Level;
+
 public class BungeeCordChatBlockerPlugin extends Plugin {
 
     @Getter
@@ -31,14 +33,6 @@ public class BungeeCordChatBlockerPlugin extends Plugin {
 
     @Override
     public void onEnable() {
-        ErrorTracker tracker = ErrorTracker.contextAware();
-        context = FastStatsBungee.builder(this)
-                .metrics(Metrics.Factory::create)
-                .errorTrackerService(tracker)
-                .build();
-        errorTracker = tracker;
-        context.ready();
-
         // a plugin reload enables this plugin again, in the same JVM
         stopped = false;
 
@@ -48,6 +42,26 @@ public class BungeeCordChatBlockerPlugin extends Plugin {
         );
 
         IdenticaAPI.whenReady(this::initServices);
+
+        startMetrics();
+    }
+
+    /**
+     * Telemetry is optional: a failure to start it must not leave the blocker unregistered.
+     */
+    private void startMetrics() {
+        try {
+            ErrorTracker tracker = ErrorTracker.contextAware();
+            FastStatsContext started = FastStatsBungee.builder(this)
+                    .metrics(Metrics.Factory::create)
+                    .errorTrackerService(tracker)
+                    .build();
+            context = started;
+            errorTracker = tracker;
+            started.ready();
+        } catch (LinkageError | RuntimeException e) {
+            getLogger().log(Level.WARNING, "Could not start FastStats; metrics and error tracking are disabled", e);
+        }
     }
 
     @Override
