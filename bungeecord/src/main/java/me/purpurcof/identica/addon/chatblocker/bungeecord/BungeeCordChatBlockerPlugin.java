@@ -14,10 +14,14 @@ import me.purpurcof.identica.addon.chatblocker.service.DefaultMessageFilterServi
 import me.whereareiam.identica.IdenticaAPI;
 import lombok.Getter;
 import net.md_5.bungee.api.plugin.Plugin;
+import net.md_5.bungee.api.scheduler.ScheduledTask;
 
+import java.util.concurrent.TimeUnit;
 import java.util.logging.Level;
 
 public class BungeeCordChatBlockerPlugin extends Plugin {
+
+    private static final long SCAN_RETRY_DELAY_SECONDS = 5L;
 
     @Getter
     private volatile DefaultMessageFilterService filterService;
@@ -29,6 +33,7 @@ public class BungeeCordChatBlockerPlugin extends Plugin {
     private volatile PacketListenerCommon packetListener;
     private volatile IdenticaAPI identica;
     private volatile DefaultAuthenticationHoldService heldConnections;
+    private volatile ScheduledTask retryTask;
     private volatile boolean stopped;
 
     @Override
@@ -76,6 +81,10 @@ public class BungeeCordChatBlockerPlugin extends Plugin {
 
         getLogger().info("Identica-ChatBlocker shutting down");
         stopped = true;
+
+        ScheduledTask pendingRetry = retryTask;
+        retryTask = null;
+        if (pendingRetry != null) pendingRetry.cancel();
 
         // Without this a plugin reload leaves the old listener running next to the new one
         PacketListenerCommon registered = packetListener;
@@ -128,6 +137,26 @@ public class BungeeCordChatBlockerPlugin extends Plugin {
         messageScanner.scan();
         identica.getEventManager().register(messageScanner);
 
-        getLogger().info("Identica-ChatBlocker initialized");
+        getLogger().info("Identica-ChatBlocker initialized; message scanner ready: " + messageScanner.isReady());
+        if (!messageScanner.isReady()) {
+            getLogger().warning("Chat is NOT being filtered until Identica's messages are scanned; retrying once in "
+                    + SCAN_RETRY_DELAY_SECONDS + " seconds");
+            retryTask = getProxy().getScheduler().schedule(this, this::retryScan, SCAN_RETRY_DELAY_SECONDS, TimeUnit.SECONDS);
+        }
+    }
+
+    private void retryScan() {
+        retryTask = null;
+        if (stopped) return;
+
+        DefaultIdenticaMessageScanner scanner = messageScanner;
+        if (scanner == null || scanner.isReady()) return;
+
+        scanner.scan();
+        if (scanner.isReady()) {
+            getLogger().info("Identica-ChatBlocker message scanner is ready after retry; chat filtering is active");
+        } else {
+            getLogger().warning("Identica-ChatBlocker message scanner is still not ready; chat is NOT being filtered until the next reload");
+        }
     }
 }

@@ -14,12 +14,16 @@ import com.velocitypowered.api.event.Subscribe;
 import com.velocitypowered.api.event.proxy.ProxyInitializeEvent;
 import com.velocitypowered.api.plugin.Dependency;
 import com.velocitypowered.api.plugin.Plugin;
+import com.velocitypowered.api.proxy.ProxyServer;
+import com.velocitypowered.api.scheduler.ScheduledTask;
 import lombok.Getter;
 import me.purpurcof.identica.addon.chatblocker.collector.DefaultIdenticaMessageScanner;
 import me.purpurcof.identica.addon.chatblocker.service.DefaultAuthenticationHoldService;
 import me.purpurcof.identica.addon.chatblocker.service.DefaultMessageFilterService;
 import me.whereareiam.identica.IdenticaAPI;
 import org.slf4j.Logger;
+
+import java.time.Duration;
 
 @Plugin(
         id = "identica-chatblocker",
@@ -34,8 +38,11 @@ import org.slf4j.Logger;
 )
 public class VelocityChatBlockerPlugin {
 
+    private static final Duration SCAN_RETRY_DELAY = Duration.ofSeconds(5);
+
     private final Logger logger;
     private final FastStatsVelocity fastStats;
+    private final ProxyServer proxy;
     @Getter
     private volatile DefaultMessageFilterService filterService;
     @Getter
@@ -46,12 +53,14 @@ public class VelocityChatBlockerPlugin {
     private volatile PacketListenerCommon packetListener;
     private volatile IdenticaAPI identica;
     private volatile DefaultAuthenticationHoldService heldConnections;
+    private volatile ScheduledTask retryTask;
     private volatile boolean stopped;
 
     @Inject
-    public VelocityChatBlockerPlugin(Logger logger, FastStatsVelocity fastStats) {
+    public VelocityChatBlockerPlugin(Logger logger, FastStatsVelocity fastStats, ProxyServer proxy) {
         this.logger = logger;
         this.fastStats = fastStats;
+        this.proxy = proxy;
     }
 
     @Subscribe
@@ -104,6 +113,10 @@ public class VelocityChatBlockerPlugin {
     private void shutdown() {
         stopped = true;
 
+        ScheduledTask pendingRetry = retryTask;
+        retryTask = null;
+        if (pendingRetry != null) pendingRetry.cancel();
+
         PacketListenerCommon registered = packetListener;
         packetListener = null;
         if (registered != null) {
@@ -154,6 +167,26 @@ public class VelocityChatBlockerPlugin {
         messageScanner.scan();
         identica.getEventManager().register(messageScanner);
 
-        logger.info("Identica-ChatBlocker initialized");
+        logger.info("Identica-ChatBlocker initialized; message scanner ready: " + messageScanner.isReady());
+        if (!messageScanner.isReady()) {
+            logger.warn("Chat is NOT being filtered until Identica's messages are scanned; retrying once in "
+                    + SCAN_RETRY_DELAY.toSeconds() + " seconds");
+            retryTask = proxy.getScheduler().buildTask(this, this::retryScan).delay(SCAN_RETRY_DELAY).schedule();
+        }
+    }
+
+    private void retryScan() {
+        retryTask = null;
+        if (stopped) return;
+
+        DefaultIdenticaMessageScanner scanner = messageScanner;
+        if (scanner == null || scanner.isReady()) return;
+
+        scanner.scan();
+        if (scanner.isReady()) {
+            logger.info("Identica-ChatBlocker message scanner is ready after retry; chat filtering is active");
+        } else {
+            logger.warn("Identica-ChatBlocker message scanner is still not ready; chat is NOT being filtered until the next reload");
+        }
     }
 }
