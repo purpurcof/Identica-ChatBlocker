@@ -105,7 +105,9 @@ public class PacketEventsListener implements PacketListener {
                 }
             }
         } catch (Exception e) {
-            LOGGER.log(Level.WARNING, "Failed to extract chat text", e);
+            // Fail open on purpose: hiding a packet that could not be read could hide an Identica prompt. The log
+            // makes that visible so an admin can see that the packet was delivered unchecked.
+            LOGGER.log(Level.WARNING, "Failed to extract chat text; delivering the packet unread rather than risk hiding an Identica prompt", e);
         }
 
         return null;
