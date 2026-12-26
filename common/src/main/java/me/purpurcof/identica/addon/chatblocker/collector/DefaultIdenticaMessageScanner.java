@@ -46,6 +46,7 @@ public class DefaultIdenticaMessageScanner implements IdenticaMessageScanner, Ev
 
     private static final Logger LOGGER = Logger.getLogger(DefaultIdenticaMessageScanner.class.getName());
     private static final Pattern PLACEHOLDER = Pattern.compile("\\{[^}]+}");
+    private static final Pattern LINE_BREAKS = Pattern.compile("\\R");
     private static final String PREFIX_PLACEHOLDER = "{prefix}";
 
     private static final int MAX_RECURSION_DEPTH = 8;
@@ -89,7 +90,7 @@ public class DefaultIdenticaMessageScanner implements IdenticaMessageScanner, Ev
 
                 // every line is a template of its own, because a text is matched from the start of any of its lines.
                 // A multi-line template is also kept whole, for lines that are too short to tell much on their own
-                String plain = MessageText.toPlain(raw);
+                String plain = normalizeLineBreaks(MessageText.toPlain(raw));
                 // the prefix is not a message: as a template of its own it would accept any line that starts with it
                 if (prefix != null && plain.strip().equals(prefix.strip())) continue;
                 List<String> candidates = new ArrayList<>(List.of(plain.split("\\R")));
@@ -126,24 +127,25 @@ public class DefaultIdenticaMessageScanner implements IdenticaMessageScanner, Ev
         Set<MessageTemplate> current = templates;
         if (current.isEmpty()) return false;
 
+        String text = normalizeLineBreaks(plainText);
         long total = 0;
-        int length = plainText.length();
+        int length = text.length();
         int lineStart = 0;
         while (lineStart <= length) {
-            int lineEnd = plainText.indexOf('\n', lineStart);
+            int lineEnd = text.indexOf('\n', lineStart);
             if (lineEnd < 0) lineEnd = length;
 
             int from = lineStart;
             lineStart = lineEnd + 1;
-            if (isBlank(plainText, from, lineEnd)) continue;
+            if (isBlank(text, from, lineEnd)) continue;
 
             // templates are matched from the first non-blank character of the line
-            while (from < lineEnd && Character.isWhitespace(plainText.charAt(from))) from++;
+            while (from < lineEnd && Character.isWhitespace(text.charAt(from))) from++;
 
             for (MessageTemplate template : current) {
                 // the pattern can only match text that contains its literal after the line start, so a missing
                 // literal saves the regex engine a pointless backtracking run
-                if (!template.mightMatch(plainText, from)) continue;
+                if (!template.mightMatch(text, from)) continue;
 
                 long allowed = Math.min(MAX_TEMPLATE_STEPS, MAX_MESSAGE_STEPS - total);
                 if (allowed <= 0) {
@@ -152,7 +154,7 @@ public class DefaultIdenticaMessageScanner implements IdenticaMessageScanner, Ev
                 }
 
                 // the rest of the text from this line on, so templates that span lines can match too
-                BoundedCharSequence bounded = new BoundedCharSequence(CharBuffer.wrap(plainText, from, length), allowed);
+                BoundedCharSequence bounded = new BoundedCharSequence(CharBuffer.wrap(text, from, length), allowed);
                 try {
                     if (template.pattern().matcher(bounded).lookingAt()) return true;
                 } catch (BoundedCharSequence.BudgetExceededException e) {
@@ -165,6 +167,10 @@ public class DefaultIdenticaMessageScanner implements IdenticaMessageScanner, Ev
         }
 
         return false;
+    }
+
+    private static String normalizeLineBreaks(String text) {
+        return LINE_BREAKS.matcher(text).replaceAll("\n");
     }
 
     private static boolean isBlank(String text, int from, int to) {
