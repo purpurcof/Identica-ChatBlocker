@@ -110,7 +110,12 @@ public class DefaultIdenticaMessageScanner implements IdenticaMessageScanner, Ev
             LOGGER.info("Identica message scanner: compiled " + compiled.size() + " patterns from " + rawStrings.size() + " raw strings"
                     + (prefix == null ? " (message prefix unknown, matching it loosely)" : ""));
         } catch (Exception e) {
-            LOGGER.log(Level.WARNING, "Failed to scan Identica messages", e);
+            if (templates.isEmpty()) {
+                LOGGER.log(Level.SEVERE, "Failed to scan Identica messages; chat is NOT being filtered", e);
+            } else {
+                LOGGER.log(Level.SEVERE, "Failed to scan Identica messages; keeping the previous " + templates.size()
+                        + " templates, chat is still filtered with them", e);
+            }
         }
     }
 
