@@ -226,4 +226,22 @@ class DefaultIdenticaMessageScannerScanTest {
         assertEquals(first, second);
         assertEquals(3, first.size());
     }
+
+    @DisplayName("Every line separator splits a message into lines the same way")
+    @Test
+    void handlesAllLineSeparators() {
+        IdenticaMessageScanner scanner = scannerWith(PREFIX, "{prefix}<white>Please log in to proceed.</white>");
+
+        for (String separator : List.of("\n", "\r\n", "\r", "\u2028", "\u2029")) {
+            assertTrue(scanner.matchesAny("Intro" + separator + "Identica | Please log in to proceed."),
+                    "separator " + (int) separator.charAt(0));
+            assertFalse(scanner.matchesAny("Intro" + separator + "Chat: Identica | Please log in to proceed."),
+                    "separator " + (int) separator.charAt(0));
+        }
+        assertFalse(scanner.matchesAny("Intro Identica | Please log in to proceed."));
+
+        IdenticaMessageScanner multiline = scannerWith(PREFIX,
+                "<white>Welcome back</white>\r<white>Please log in to proceed.</white>");
+        assertTrue(multiline.matchesAny("Welcome back\u2028Please log in to proceed."));
+    }
 }
