@@ -230,8 +230,9 @@ public class DefaultIdenticaMessageScanner implements IdenticaMessageScanner, Ev
             if (prefix != null && matcher.group().equals(PREFIX_PLACEHOLDER)) {
                 // the prefix is the same for every message, so it is made literal but is not counted as this
                 // template's own text: it must not decide whether the template is specific enough, nor which
-                // literal prefilters it
-                segment.append(prefix);
+                // literal prefilters it. When it starts a line, matching begins at the first non-blank character,
+                // so the prefix's own leading whitespace is covered by the pattern's leading optional whitespace.
+                segment.append(matcher.start() == 0 ? prefix.stripLeading() : prefix);
                 continue;
             }
 
