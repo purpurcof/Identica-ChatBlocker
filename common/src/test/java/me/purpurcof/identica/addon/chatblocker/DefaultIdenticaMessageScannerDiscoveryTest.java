@@ -9,6 +9,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Field;
+import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -31,6 +32,39 @@ class DefaultIdenticaMessageScannerDiscoveryTest {
     @SuppressWarnings("unused") // read by the scanner through reflection
     static class CredentialMessages extends BaseMessages {
         List<String> prompt = List.of("<gray>Use <yellow>/pass</yellow> [Password] to continue.</gray>");
+    }
+
+    @SuppressWarnings("unused") // read by the scanner through reflection
+    static class SharedPaths implements MessageDocument {
+        List<Object> paths;
+
+        SharedPaths(boolean deepFirst) {
+            List<String> shared = List.of("<green>Please log in to proceed.</green>");
+            Object deep = shared;
+            for (int i = 0; i < 6; i++) deep = List.of(deep);
+            paths = deepFirst ? List.of(deep, shared) : List.of(shared, deep);
+        }
+    }
+
+    @SuppressWarnings("unused") // read by the scanner through reflection
+    static class CyclicMessages implements MessageDocument {
+        List<Object> messages = new ArrayList<>();
+
+        CyclicMessages() {
+            messages.add(messages);
+            messages.add("<green>Please log in to proceed.</green>");
+        }
+    }
+
+    @SuppressWarnings("unused") // read by the scanner through reflection
+    static class TooDeepMessages implements MessageDocument {
+        Object nested;
+
+        TooDeepMessages() {
+            Object nested = "<green>Please log in to proceed.</green>";
+            for (int i = 0; i < 9; i++) nested = List.of(nested);
+            this.nested = nested;
+        }
     }
 
     private static IdenticaMessageScanner scannerWith(MessageDocument... documents) {
@@ -66,6 +100,37 @@ class DefaultIdenticaMessageScannerDiscoveryTest {
     void notReadyWithoutBeans() {
         IdenticaMessageScanner scanner = scannerWith();
 
+        scanner.scan();
+
+        assertFalse(scanner.isReady());
+    }
+
+    @DisplayName("A shared collection is found in either traversal order and not skipped after a deep visit")
+    @Test
+    void findsSharedCollectionsInEitherOrder() {
+        for (boolean deepFirst : new boolean[]{true, false}) {
+            IdenticaMessageScanner scanner = scannerWith(new SharedPaths(deepFirst));
+            scanner.scan();
+
+            assertTrue(scanner.isReady(), "deepFirst=" + deepFirst);
+            assertTrue(scanner.matchesAny("Please log in to proceed."), "deepFirst=" + deepFirst);
+        }
+    }
+
+    @DisplayName("A cyclic object graph is traversed without recursing forever")
+    @Test
+    void handlesCycles() {
+        IdenticaMessageScanner scanner = scannerWith(new CyclicMessages());
+        scanner.scan();
+
+        assertTrue(scanner.isReady());
+        assertTrue(scanner.matchesAny("Please log in to proceed."));
+    }
+
+    @DisplayName("The recursion limit still keeps strings nested too deeply out of the templates")
+    @Test
+    void keepsTheRecursionLimit() {
+        IdenticaMessageScanner scanner = scannerWith(new TooDeepMessages());
         scanner.scan();
 
         assertFalse(scanner.isReady());

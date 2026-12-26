@@ -280,11 +280,12 @@ public class DefaultIdenticaMessageScanner implements IdenticaMessageScanner, Ev
         collectStrings(obj, result, new IdentityHashMap<>(), 0);
     }
 
-    private void collectStrings(Object obj, Set<String> result, Map<Object, Boolean> visited, int depth) {
+    private void collectStrings(Object obj, Set<String> result, Map<Object, Integer> visited, int depth) {
         if (obj == null) return;
         if (depth > MAX_RECURSION_DEPTH) return;
-        if (visited.containsKey(obj)) return;
-        visited.put(obj, Boolean.TRUE);
+        Integer seenDepth = visited.get(obj);
+        if (seenDepth != null && seenDepth <= depth) return;
+        visited.put(obj, depth);
 
         try {
             switch (obj) {
