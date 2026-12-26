@@ -46,6 +46,14 @@ class MessageTextTest {
         assertEquals("ab\nc", MessageText.toPlain("<#ff00aa>a<!italic>b<newline>c"));
     }
 
+    @DisplayName("Treats self-closing line breaks as line breaks and keeps unknown self-closing tags")
+    @Test
+    void handlesSelfClosingLineBreaks() {
+        assertEquals("a\nb", MessageText.toPlain("<white>a</white><br/><white>b</white>"));
+        assertEquals("a\nb", MessageText.toPlain("<white>a</white><newline/><white>b</white>"));
+        assertEquals("Use <foo/> now", MessageText.toPlain("Use <foo/> now"));
+    }
+
     @DisplayName("Leaves placeholders alone")
     @Test
     void keepsPlaceholders() {
