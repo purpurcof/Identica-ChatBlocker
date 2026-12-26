@@ -11,6 +11,7 @@ dependencies {
     compileOnly(libs.adventure.text.serializer.plain)
     compileOnly(libs.packetevents.api)
 
+    testImplementation(libs.packetevents.api)
     testImplementation(libs.configura)
     testImplementation(libs.adventure.minimessage)
 }

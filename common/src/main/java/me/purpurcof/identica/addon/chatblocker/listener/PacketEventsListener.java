@@ -39,33 +39,37 @@ public class PacketEventsListener implements PacketListener {
         UUID playerUUID = user.getUUID();
         if (!filter.isBlocked(playerUUID)) return;
 
-        String text = extractText(event);
+        String packetName = event.getPacketType().getName();
+        boolean playerChat = isPlayerChat(packetName,
+                user.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_19));
 
-        // Identica's own messages must reach the player whatever packet carries them: a proxy may send plugin chat as
-        // disguised chat, and that packet also carries other players' chat, so it cannot be dropped unconditionally.
-        if (text != null && scanner.isReady() && scanner.matchesAny(text)) return;
-
-        if (isPlayerChat(event, user)) {
-            // chat from other players or the server is never an Identica message
+        // Player chat carries only the message content, so a player can type a line that looks like an Identica
+        // prompt. It is dropped before any template is consulted: chat from players is never an Identica message.
+        if (playerChat) {
             cancel(event, playerUUID);
             return;
         }
 
-        // without any message templates Identica's own messages cannot be told apart, so filtering would hide them
-        if (!scanner.isReady()) return;
+        String text = extractText(event);
+        boolean ready = scanner.isReady();
+        boolean matches = ready && text != null && scanner.matchesAny(text);
 
-        if (text == null) return;
-
-        cancel(event, playerUUID);
+        // Identica's own messages must reach the player. Without templates its prompts cannot be told apart, and a
+        // message that cannot be read is let through rather than risk hiding a prompt.
+        if (shouldCancelSystemMessage(text, ready, matches)) cancel(event, playerUUID);
     }
 
-    private static boolean isPlayerChat(PacketSendEvent event, User user) {
-        String name = event.getPacketType().getName();
-        if (name.equals("DISGUISED_CHAT")) return true;
-        if (!name.equals("CHAT_MESSAGE")) return false;
+    static boolean isPlayerChat(String packetName, boolean modernClient) {
+        if (packetName.equals("DISGUISED_CHAT")) return true;
+        return packetName.equals("CHAT_MESSAGE") && modernClient;
+    }
 
-        ClientVersion version = user.getClientVersion();
-        return version.isNewerThanOrEquals(ClientVersion.V_1_19);
+    static boolean shouldCancelSystemMessage(String text, boolean scannerReady, boolean matchesTemplate) {
+        // without any message templates Identica's own messages cannot be told apart, so filtering would hide them
+        if (!scannerReady) return false;
+        if (text == null) return false;
+
+        return !matchesTemplate;
     }
 
     private static void cancel(PacketSendEvent event, UUID playerUUID) {
