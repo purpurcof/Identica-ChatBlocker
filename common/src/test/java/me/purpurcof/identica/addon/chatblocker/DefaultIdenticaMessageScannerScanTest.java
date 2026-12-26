@@ -115,6 +115,17 @@ class DefaultIdenticaMessageScannerScanTest {
         assertTrue(scanner.matchesAny("Identica | Press <Enter> to continue to the lobby."));
     }
 
+    @DisplayName("Both spellings of the line-break tags match the rendered two-line prompt")
+    @Test
+    void acceptsLineBreakTags() {
+        String text = "Welcome back\nPlease log in";
+
+        assertTrue(scannerWith(PREFIX, "<white>Welcome back</white><br><white>Please log in</white>").matchesAny(text));
+        assertTrue(scannerWith(PREFIX, "<white>Welcome back</white><br/><white>Please log in</white>").matchesAny(text));
+        assertTrue(scannerWith(PREFIX, "<white>Welcome back</white><newline><white>Please log in</white>").matchesAny(text));
+        assertTrue(scannerWith(PREFIX, "<white>Welcome back</white><newline/><white>Please log in</white>").matchesAny(text));
+    }
+
     @DisplayName("A template that has too little text of its own is still not compiled, even with a long prefix")
     @Test
     void theShortTemplateRuleIgnoresThePrefix() {

@@ -109,6 +109,8 @@ final class MessageText {
 
         String name = s.substring(from, nameEnd);
         if (name.startsWith("/") || name.startsWith("!")) name = name.substring(1);
+        // a self-closing tag, <br/> and <newline/>, names the same tag as <br>
+        if (name.endsWith("/")) name = name.substring(0, name.length() - 1);
 
         return name.toLowerCase(Locale.ROOT);
     }
