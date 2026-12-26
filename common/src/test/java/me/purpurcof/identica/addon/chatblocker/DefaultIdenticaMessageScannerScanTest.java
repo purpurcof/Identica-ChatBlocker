@@ -62,6 +62,31 @@ class DefaultIdenticaMessageScannerScanTest {
         assertTrue(scanner.matchesAny("  Identica | Invalid verification code."));
     }
 
+    @DisplayName("An indented prefix matches at the start of a line without trimming its separator")
+    @Test
+    void handlesIndentedPrefixes() {
+        IdenticaMessageScanner scanner = scannerWith("  [Server] ", "{prefix}<white>Please log in</white>");
+
+        assertTrue(scanner.matchesAny("  [Server] Please log in"));
+        assertTrue(scanner.matchesAny("[Server] Please log in"));
+        assertTrue(scanner.matchesAny("    [Server] Please log in"));
+        assertFalse(scanner.matchesAny("[Server]Please log in"));
+        assertFalse(scanner.matchesAny("Chat: [Server] Please log in"));
+        assertFalse(scanner.matchesAny("[Server] Something completely unrelated"));
+
+        IdenticaMessageScanner blankPrefix = scannerWith("   ", "{prefix}<white>Please log in</white>");
+        assertTrue(blankPrefix.matchesAny("Please log in"));
+    }
+
+    @DisplayName("A prefix in the middle of a template keeps its own spacing")
+    @Test
+    void keepsSpacingOfMidLinePrefix() {
+        IdenticaMessageScanner scanner = scannerWith("  [Server] ", "Alert: {prefix}<white>Please log in</white>");
+
+        assertTrue(scanner.matchesAny("Alert:   [Server] Please log in"));
+        assertFalse(scanner.matchesAny("[Server] Please log in"));
+    }
+
     @DisplayName("Rejects chat that merely contains an Identica sentence")
     @Test
     void rejectsSpoofedMessages() {
